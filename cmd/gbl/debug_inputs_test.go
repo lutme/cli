@@ -5,6 +5,8 @@
 package main
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,5 +65,30 @@ func TestDebugDirectoryAndManifest(t *testing.T) {
 		if _, err := quoteGoFlag(bad); err == nil {
 			t.Error("accepted invalid GOFLAGS")
 		}
+	}
+}
+
+func TestGeneratedNamesAndRouteGroups(t *testing.T) {
+	var d discovery
+	a := directive{name: "Group", args: `("/users")`}
+	if d.setGroup("pkg", a) != nil || d.setGroup("pkg", a) == nil || d.groups["pkg"].path != "/users" {
+		t.Fatal("group registration")
+	}
+	top, inner := frameworkAlias+"Top", handlerAlias+"Inner"
+	src, err := parser.ParseFile(token.NewFileSet(), "main.go", "package main\nvar "+top+" int\nfunc f(){var "+inner+" int}", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.reserveNames(src)
+	if !d.reserved[top] || d.reserved[inner] {
+		t.Fatal(d.reserved)
+	}
+	expr, err := parser.ParseExpr("Pair[Item[int], []string]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := new(generator).typeName(clientDecl{}, expr)
+	if err != nil || s != "Pair[Item[int],[]string]" {
+		t.Fatal(s, err)
 	}
 }
