@@ -6,6 +6,15 @@ package cli
 
 import "testing"
 
+func TestReadGoEnvRespectsBinaryOverride(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("GOBIN", bin)
+	env, err := ReadGoEnv()
+	if err != nil || env.GOBIN != bin {
+		t.Fatal(env, err)
+	}
+}
+
 func TestGoFlagConsumption(t *testing.T) {
 	cases := []struct {
 		arg                      string
