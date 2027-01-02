@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gblgo/cli/cmd/gbl/internal/cli"
@@ -184,7 +185,10 @@ func prepareDebugDirectory(dir string, flags []string, defaults []byte) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	for _, args := range [][]string{flags, words} {
+	// Publish the caller's flags only after all inputs and the target
+	// directory are valid. Failed launches must leave retries unchanged.
+	resolved := slices.Clone(flags)
+	for _, args := range [][]string{resolved, words} {
 		for i := 0; i < len(args); i++ {
 			name, value, assigned := cli.SplitFlag(args[i])
 			if name != cli.ModFileFlag {
@@ -218,11 +222,22 @@ func prepareDebugDirectory(dir string, flags []string, defaults []byte) ([]byte,
 		}
 	}
 	normalized := strings.Join(words, " ")
+	previous, present := os.LookupEnv(cli.GoFlagsEnv)
 	if err := os.Setenv(cli.GoFlagsEnv, normalized); err != nil {
 		return nil, err
 	}
 	if err := os.Chdir(dir); err != nil {
+		var restore error
+		if present {
+			restore = os.Setenv(cli.GoFlagsEnv, previous)
+		} else {
+			restore = os.Unsetenv(cli.GoFlagsEnv)
+		}
+		if restore != nil {
+			return nil, errors.Join(err, restore)
+		}
 		return nil, err
 	}
+	copy(flags, resolved)
 	return []byte(normalized), nil
 }
